@@ -6,6 +6,11 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+## [1.0.54] - 2026-12-22
+
+### Added
+- **Host apps can add actions on a member and hide members' content.** A host app can put its own entries in the menus of a post, a chat message, a profile and a user card, and is told who the member is, with a link to the post or message and its text. It can also name members to hide: their posts, topics, private messages, chat messages and notifications go at once, and come back as soon as the host stops hiding them. The template app sets neither; ABDA uses them to let readers block a member.
+
 ## [1.0.53] - 2026-10-26
 
 ### Added
