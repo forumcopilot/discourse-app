@@ -35,6 +35,7 @@ import '../widgets/user_avatar.dart';
 import 'chat_channel_view.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../l10n/kit_strings.dart';
+import '../../host/discourse_host.dart';
 
 /// DM channel titles come back from the serializer already filled with
 /// the other members' usernames (channel_serializer.rb:
@@ -140,6 +141,7 @@ class ChatChannelListPageState extends FCStatefulWidget<ChatChannelListPage>
       }
     };
     widget.siteContext.isLoggedInNotifier.addListener(_authStateListener);
+    _memberFilter?.addListener(_onMembersChanged);
   }
 
   /// The first load starts here, not in initState: signed out, _load()
@@ -160,6 +162,7 @@ class ChatChannelListPageState extends FCStatefulWidget<ChatChannelListPage>
     _discovery?.dispose();
     _stopWatching?.call();
     widget.siteContext.isLoggedInNotifier.removeListener(_authStateListener);
+    _memberFilter?.removeListener(_onMembersChanged);
     super.dispose();
   }
 
@@ -210,6 +213,23 @@ class ChatChannelListPageState extends FCStatefulWidget<ChatChannelListPage>
         });
         _publishUnread();
     }
+  }
+
+  final DiscourseMemberFilter? _memberFilter = DiscourseHost.memberFilter;
+
+  void _onMembersChanged() {
+    if (mounted) setState(() {});
+  }
+
+  bool _isHiddenDm(FCChatChannel ch) {
+    if (ch.chatableType != 'DirectMessage') return false;
+    final details = _details(ch);
+    if (details == null || details.isGroup || details.members.length != 1) {
+      return false;
+    }
+    final other = details.members.single;
+    return hostHidesMember(widget.siteContext.site.url,
+        userId: '${other.userId}', username: other.username);
   }
 
   DiscourseChatChannelDetails? _details(FCChatChannel ch) =>
@@ -550,7 +570,9 @@ class ChatChannelListPageState extends FCStatefulWidget<ChatChannelListPage>
       );
     }
 
-    final all = channels ?? const <FCChatChannel>[];
+    final all = (channels ?? const <FCChatChannel>[])
+        .where((c) => !_isHiddenDm(c))
+        .toList();
     // Which halves exist, as on Discourse: no Channels when the forum turned
     // public channels off, and no DMs for someone who may not start one and
     // has none to read (`userCanAccessDirectMessages`). With only one, there

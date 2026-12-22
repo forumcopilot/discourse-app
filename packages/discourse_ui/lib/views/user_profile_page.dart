@@ -16,6 +16,7 @@ import 'package:discourse_ui/core/logging/app_logger.dart';
 import '../utils/error_message.dart';
 import 'package:discourse_ui/l10n/app_l10n.dart';
 import '../l10n/kit_strings.dart';
+import '../host/discourse_host.dart';
 
 class UserProfilePage extends StatefulWidget {
   final SiteContext siteContext;
@@ -136,6 +137,8 @@ class _UserProfilePageState extends State<UserProfilePage> {
     await _fetchUserInfo();
   }
 
+  List<DiscourseMemberAction> _hostActions = const [];
+
   /// This profile's address on the forum's website.
   String get _profileUrl =>
       '${widget.siteContext.site.url.replaceAll(RegExp(r'/+$'), '')}'
@@ -197,6 +200,15 @@ class _UserProfilePageState extends State<UserProfilePage> {
                   case 'spamCleaner':
                     _handleSpamCleanUser(context);
                     break;
+                  default:
+                    final i = value.startsWith('host:')
+                        ? int.tryParse(value.substring(5))
+                        : null;
+                    if (i != null && i < _hostActions.length) {
+                      _hostActions[i].onSelected(context).then((_) {
+                        if (mounted) setState(() {});
+                      });
+                    }
                 }
               },
               itemBuilder: (BuildContext context) => [
@@ -217,6 +229,25 @@ class _UserProfilePageState extends State<UserProfilePage> {
                     Text(AppLocalizations.of(context)!.copyLink),
                   ]),
                 ),
+                for (final (i, action) in (_hostActions = hostMemberActions(
+                  context,
+                  DiscourseMember(
+                    siteContext: widget.siteContext,
+                    place: DiscourseMemberPlace.profile,
+                    username: _userInfo!.username,
+                    userId: _userInfo!.id,
+                    avatarUrl: _userInfo!.iconUrl,
+                    contentUrl: _profileUrl,
+                  ),
+                )).indexed)
+                  PopupMenuItem<String>(
+                    value: 'host:$i',
+                    child: Row(children: [
+                      Icon(action.icon, color: colorScheme.onSurfaceVariant),
+                      const SizedBox(width: DesignTokens.spacingM),
+                      Flexible(child: Text(action.label)),
+                    ]),
+                  ),
                 // Phase 5.20a — "Report user" removed: Discourse
                 // doesn't have a per-user report action. The user-
                 // level proxy method (`userProxy.reportUserAsync`)

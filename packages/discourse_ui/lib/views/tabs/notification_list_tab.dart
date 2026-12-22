@@ -26,6 +26,7 @@ import '../widgets/filter_chip_bar.dart';
 import '../../utils/error_message.dart';
 import '../widgets/empty_state_view.dart';
 import '../../l10n/kit_strings.dart';
+import '../../host/discourse_host.dart';
 
 class NotificationListTab extends StatefulWidget {
   final SiteContext siteContext;
@@ -715,18 +716,22 @@ class NotificationListTabState extends FCStatefulWidget<NotificationListTab> wit
           if (index < _topics.length) {
             final topic = _topics[index];
             final originalAlert = _alerts[index];
-            return NotificationListItem(
-              topic: topic,
-              onTap: () => _onAlertTap(topic, originalAlert),
-              contentType: originalAlert.content_type,
-              // Phase 5.20c — forwards the notification's action
-              // verb so the row can render a per-type icon badge
-              // on the avatar (heart for likes, @ for mentions,
-              // reply arrow for replies, etc.).
-              action: originalAlert.action,
-              // Phase 5.47 — unseen notifications render emphasized
-              // (tinted row + dot + semibold message).
-              isUnread: !originalAlert.isRead,
+            return DiscourseHiddenMember(
+              forumUrl: widget.siteContext.site.url,
+              username: originalAlert.fromUsername ?? originalAlert.username,
+              child: NotificationListItem(
+                topic: topic,
+                onTap: () => _onAlertTap(topic, originalAlert),
+                contentType: originalAlert.content_type,
+                // Phase 5.20c — forwards the notification's action
+                // verb so the row can render a per-type icon badge
+                // on the avatar (heart for likes, @ for mentions,
+                // reply arrow for replies, etc.).
+                action: originalAlert.action,
+                // Phase 5.47 — unseen notifications render emphasized
+                // (tinted row + dot + semibold message).
+                isUnread: !originalAlert.isRead,
+              ),
             );
           } else {
             // Loading indicator for load more

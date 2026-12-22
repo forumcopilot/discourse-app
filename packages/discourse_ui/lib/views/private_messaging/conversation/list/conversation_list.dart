@@ -17,6 +17,7 @@ import '../../../../l10n/generated/app_localizations.dart';
 import '../../../post_page.dart';
 import '../../../../utils/error_message.dart';
 import '../../../../utils/snackbar_helper.dart';
+import '../../../../host/discourse_host.dart';
 import 'conversation_list_item.dart';
 
 class ConversationList extends StatefulWidget {
@@ -467,10 +468,14 @@ class ConversationListState extends State<ConversationList> with AutomaticKeepAl
         itemBuilder: (context, index) {
           if (index < _conversations!.length) {
             final conversation = _conversations![index];
-            final item = ConversationListItem(
-              conversation: conversation,
-              siteContext: widget.siteContext,
-              onTap: () => _onConversationTap(conversation),
+            final item = DiscourseHiddenMember(
+              forumUrl: widget.siteContext.site.url,
+              userId: conversation.startUserId,
+              child: ConversationListItem(
+                conversation: conversation,
+                siteContext: widget.siteContext,
+                onTap: () => _onConversationTap(conversation),
+              ),
             );
             if (widget.list == DiscourseMessageList.sent) return item;
             final colorScheme = Theme.of(context).colorScheme;

@@ -16,6 +16,7 @@ import '../widgets/topic_taxonomy_chips.dart';
 import '../widgets/unread_badge.dart';
 import '../../utils/topic_read_mark.dart';
 import '../../l10n/kit_strings.dart';
+import '../../host/discourse_host.dart';
 
 /// Widget para representar un ítem de la lista de foros
 class TopicListItem extends StatelessWidget {
@@ -42,7 +43,14 @@ class TopicListItem extends StatelessWidget {
   // the next refresh brought it back. The topic page reports what the
   // reader actually saw, and the row follows (TopicReadMarkBuilder).
   @override
-  Widget build(BuildContext context) => TopicReadMarkBuilder(
+  Widget build(BuildContext context) => DiscourseHiddenMember(
+        forumUrl: siteContext.site.url,
+        userId: topic.authorId,
+        username: topic.authorName,
+        child: _buildMarked(context),
+      );
+
+  Widget _buildMarked(BuildContext context) => TopicReadMarkBuilder(
         siteContext: siteContext,
         topicId: topic.id,
         hasNewPosts: topic.hasNewPosts,

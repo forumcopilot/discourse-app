@@ -10,6 +10,7 @@ import '../../../utils/emoji_shortcodes.dart';
 import '../../widgets/reaction_glyph.dart';
 import 'chat_reaction_chips.dart' show kChatDefaultReactions;
 import '../../../l10n/kit_strings.dart';
+import '../../../host/discourse_host.dart';
 
 /// What the reader chose in a chat message's long-press sheet.
 sealed class ChatMessageChoice {
@@ -32,6 +33,11 @@ class ChatMessageActionChoice extends ChatMessageChoice {
   final ChatMessageAction action;
 }
 
+class ChatHostActionChoice extends ChatMessageChoice {
+  const ChatHostActionChoice(this.action);
+  final DiscourseMemberAction action;
+}
+
 /// What the reader may do with a message, as the server allows it.
 class ChatMessagePermissions {
   const ChatMessagePermissions({
@@ -45,6 +51,7 @@ class ChatMessagePermissions {
     this.bookmark = false,
     this.pinned = false,
     this.bookmarked = false,
+    this.hostActions = const [],
   });
 
   final bool react;
@@ -57,6 +64,7 @@ class ChatMessagePermissions {
   final bool bookmark;
   final bool pinned;
   final bool bookmarked;
+  final List<DiscourseMemberAction> hostActions;
 }
 
 /// A chat message's long-press sheet, as Discourse's on a phone: the message,
@@ -165,6 +173,12 @@ Future<ChatMessageChoice?> showChatMessageActions(
                 tile(can.pinned ? Icons.push_pin : Icons.push_pin_outlined,
                     can.pinned ? l10n.chatUnpinMessage : l10n.chatPinMessage, ChatMessageAction.pin),
               if (can.flag) tile(Icons.flag_outlined, l10n.chatFlag, ChatMessageAction.flag),
+              for (final action in can.hostActions)
+                ListTile(
+                  leading: Icon(action.icon),
+                  title: Text(action.label),
+                  onTap: () => pick(ChatHostActionChoice(action)),
+                ),
               if (can.delete) tile(Icons.delete_outline, l10n.kit.delete, ChatMessageAction.delete, danger: true),
               const SizedBox(height: DesignTokens.spacingS),
             ],

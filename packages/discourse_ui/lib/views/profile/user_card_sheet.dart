@@ -25,6 +25,7 @@ import '../widgets/reaction_glyph.dart';
 import '../widgets/rich_text_content.dart';
 import '../widgets/user_avatar.dart';
 import 'profile_common.dart';
+import '../../host/discourse_host.dart';
 import 'status_sheet.dart';
 
 /// The user card: a quick look at someone that stays over the page being
@@ -194,10 +195,21 @@ class _UserCardSheetState extends State<UserCardSheet> {
     _load();
   }
 
+  List<DiscourseMemberAction> _hostActions = const [];
+
   Future<void> _menu(String action) async {
     final l10n = AppLocalizations.of(context)!;
     final card = _card;
     if (card == null) return;
+    final hostIndex =
+        action.startsWith('host:') ? int.tryParse(action.substring(5)) : null;
+    if (hostIndex != null) {
+      if (hostIndex < _hostActions.length) {
+        await _hostActions[hostIndex].onSelected(context);
+      }
+      if (mounted) setState(() {});
+      return;
+    }
     try {
       switch (action) {
         case 'mute':
@@ -317,7 +329,25 @@ class _UserCardSheetState extends State<UserCardSheet> {
                             colorScheme.surface.withValues(alpha: 0.9))
                     : null,
                 onSelected: _menu,
-                itemBuilder: (_) => [
+                itemBuilder: (menuContext) => [
+                  for (final (i, action) in (_hostActions = hostMemberActions(
+                    menuContext,
+                    DiscourseMember(
+                      siteContext: widget.siteContext,
+                      place: DiscourseMemberPlace.userCard,
+                      username: card.username,
+                      userId: '${card.id}',
+                      name: card.name,
+                      avatarUrl: widget.avatarUrl,
+                    ),
+                  )).indexed)
+                    PopupMenuItem(
+                      value: 'host:$i',
+                      child: ListTile(
+                        leading: Icon(action.icon),
+                        title: Text(action.label),
+                      ),
+                    ),
                   if (card.canMute || card.muted)
                     PopupMenuItem(
                       value: 'mute',

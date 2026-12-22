@@ -1,7 +1,11 @@
 import 'package:discourse_core/discourse_core.dart' show DiscoursePostSignature;
+import 'package:flutter/widgets.dart';
 import 'package:forumcopilot_sdk/forumcopilot_sdk.dart';
 
 import '../services/notification_route.dart';
+import 'member_hooks.dart';
+
+export 'member_hooks.dart';
 
 /// What a multi-forum host app (ForumCopilot, ABDA) can plug into the
 /// module. Everything here is optional: the single-forum template sets
@@ -56,4 +60,9 @@ class DiscourseHost {
       DiscoursePostSignature.current;
   static set postSignature(DiscoursePostSignature? signature) =>
       DiscoursePostSignature.current = signature;
+
+  static List<DiscourseMemberAction> Function(
+      BuildContext context, DiscourseMember member)? memberActions;
+
+  static DiscourseMemberFilter? memberFilter;
 }

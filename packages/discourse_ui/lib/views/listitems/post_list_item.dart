@@ -56,6 +56,7 @@ import '../private_messaging/message_participants_row.dart';
 import '../../services/site_proxy_service.dart';
 import '../../theme/forum_colors.dart';
 import '../../l10n/kit_strings.dart';
+import '../../host/discourse_host.dart';
 
 class _PostContentData {
   /// Cooked HTML ready for `RichTextContent`, which draws the post's
@@ -867,7 +868,14 @@ class _PostListItemState extends State<PostListItem> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => DiscourseHiddenMember(
+        forumUrl: widget.siteContext.site.url,
+        userId: widget.post.authorId,
+        username: widget.post.authorName,
+        child: Builder(builder: _buildPost),
+      );
+
+  Widget _buildPost(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     // A post that records an action (closed, pinned, invited…) is one line,
@@ -1089,9 +1097,26 @@ class _PostListItemState extends State<PostListItem> {
         _handleToggleWiki(false);
         break;
       default:
-        break;
+        final i = value.startsWith('host:') ? int.tryParse(value.substring(5)) : null;
+        if (i != null && i < _hostActions.length) {
+          unawaited(_hostActions[i].onSelected(context));
+        }
     }
   }
+
+  List<DiscourseMemberAction> _hostActions = const [];
+
+  DiscourseMember get _member => DiscourseMember(
+        siteContext: widget.siteContext,
+        place: DiscourseMemberPlace.post,
+        username: widget.post.authorName,
+        userId: widget.post.authorId,
+        name: widget.post.authorDisplayName,
+        avatarUrl: widget.post.authorIconUrl,
+        contentUrl: _postUrl,
+        contentText: stripHtmlToText(widget.post.content),
+        flag: widget.post.canReport ? _handleReport : null,
+      );
 
   // Builds the popup menu items for the post header
   List<PopupMenuEntry<String>> _buildPopupMenuItems(BuildContext context) {
@@ -1182,6 +1207,22 @@ class _PostListItemState extends State<PostListItem> {
                   color: Theme.of(context).colorScheme.error),
               const SizedBox(width: DesignTokens.spacingM),
               Text(AppLocalizations.of(context)!.kit.delete),
+            ],
+          ),
+        ),
+      );
+    }
+    _hostActions = hostMemberActions(context, _member);
+    for (var i = 0; i < _hostActions.length; i++) {
+      items.add(
+        PopupMenuItem<String>(
+          value: 'host:$i',
+          child: Row(
+            children: [
+              Icon(_hostActions[i].icon,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
+              const SizedBox(width: DesignTokens.spacingM),
+              Flexible(child: Text(_hostActions[i].label)),
             ],
           ),
         ),
@@ -1309,7 +1350,7 @@ class _PostListItemState extends State<PostListItem> {
     }
   }
 
-  void _handleReport() async {
+  Future<void> _handleReport() async {
     AppLogger.debug('Post Report action: ${widget.post.id}');
     if (widget.actions?.onReport != null) {
       await widget.actions!.onReport!(widget.post.id);

@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:discourse_core/discourse_core.dart'
     show
+        stripHtmlToText,
         DiscourseChatChannelDetails,
         DiscourseChatDrafts,
         DiscourseChatMessageExtras,
@@ -42,6 +43,7 @@ import 'widgets/chat_thread_indicator.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../l10n/app_l10n.dart';
 import '../../l10n/kit_strings.dart';
+import '../../host/discourse_host.dart';
 
 /// Embeds a single Discourse Chat channel — message list + composer —
 /// without its own Scaffold/AppBar so it can plug into a tab body or
@@ -142,9 +144,16 @@ class _ChatChannelViewState extends State<ChatChannelView> {
   late final String _tag =
       'chatChannel-${widget.channelId}-${widget.threadId ?? 0}-${identityHashCode(this)}';
 
+  final DiscourseMemberFilter? _memberFilter = DiscourseHost.memberFilter;
+
+  void _onMembersChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
+    _memberFilter?.addListener(_onMembersChanged);
     _controller = Get.put(
       ChatChannelController(
         channelId: widget.channelId,
@@ -323,6 +332,7 @@ class _ChatChannelViewState extends State<ChatChannelView> {
 
   @override
   void dispose() {
+    _memberFilter?.removeListener(_onMembersChanged);
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
     _awayFromBottom.dispose();
@@ -483,7 +493,9 @@ class _ChatChannelViewState extends State<ChatChannelView> {
     final unreadId = _controller.firstUnreadId.value;
     final out = <_Entry>[];
     FCChatMessage? previous;
+    final forumUrl = widget.siteContext.site.url;
     for (final m in list) {
+      if (hostHidesMember(forumUrl, userId: '${m.authorId}', username: m.authorUsername)) continue;
       final day = m.createdAt.toLocal();
       final newDay = previous == null ||
           previous.createdAt.toLocal().day != day.day ||
@@ -690,12 +702,50 @@ class _ChatChannelViewState extends State<ChatChannelView> {
     ];
   }
 
+  String _messageUrl(FCChatMessage m) {
+    final site = widget.siteContext.site.url;
+    final slug = _controller.channel.value?.slug;
+    final base = site.endsWith('/') ? site.substring(0, site.length - 1) : site;
+    final thread = widget.threadId == null ? '' : '/t/${widget.threadId}';
+    return '$base/chat/c/${slug == null || slug.isEmpty ? '-' : slug}/${widget.channelId}$thread/${m.id}';
+  }
+
   /// The long-press sheet, and what was chosen in it.
   Future<void> _showMessageActions(FCChatMessage m, {required bool canEdit, required bool canDelete, required bool canWrite}) async {
     final site = widget.siteContext.site.url;
     final extras = DiscourseChatMessageExtras.of(site, m.id);
     final details = DiscourseChatChannelDetails.of(site, widget.channelId);
     final isSelf = _myId != null && m.authorId == _myId;
+    final discourse = _discourse;
+    final canFlag = !isSelf && (extras?.canFlag ?? false) && !(extras?.flagged ?? false);
+    Future<void> flagIt() async {
+      if (discourse == null || !mounted) return;
+      await showDiscourseReportDialog(
+        context,
+        postId: '${m.id}',
+        authorUsername: m.authorUsername,
+        onlyTypes: (extras?.availableFlags ?? const <String>[]).toSet(),
+        submit: (type, message) async {
+          final r = await discourse.flagChatMessageAsync(widget.channelId, m.id, type.id, message: message);
+          return (result: r.result, resultText: r.resultText);
+        },
+      );
+    }
+
+    final hostActions = hostMemberActions(
+      context,
+      DiscourseMember(
+        siteContext: widget.siteContext,
+        place: DiscourseMemberPlace.chatMessage,
+        username: m.authorUsername,
+        userId: '${m.authorId}',
+        name: m.authorName,
+        avatarUrl: m.authorAvatarUrl,
+        contentUrl: _messageUrl(m),
+        contentText: stripHtmlToText(m.cooked.isNotEmpty ? m.cooked : m.message),
+        flag: canFlag && discourse != null ? flagIt : null,
+      ),
+    );
     final choice = await showChatMessageActions(
       context,
       message: m,
@@ -710,15 +760,17 @@ class _ChatChannelViewState extends State<ChatChannelView> {
         delete: canDelete,
         pin: details?.canManagePins ?? false,
         pinned: extras?.pinned ?? false,
-        flag: !isSelf && (extras?.canFlag ?? false) && !(extras?.flagged ?? false),
+        flag: canFlag,
         bookmark: _discourse != null,
         bookmarked: extras?.bookmarkId != null,
+        hostActions: hostActions,
       ),
     );
     if (!mounted || choice == null) return;
     final l10n = AppLocalizations.of(context)!;
-    final discourse = _discourse;
     switch (choice) {
+      case ChatHostActionChoice(:final action):
+        await action.onSelected(context);
       case ChatReact(:final emoji):
         await _controller.toggleReaction(m.id, emoji, add: true);
       case ChatMoreReactions():
@@ -740,11 +792,7 @@ class _ChatChannelViewState extends State<ChatChannelView> {
             await Clipboard.setData(ClipboardData(text: m.message));
             if (mounted) SnackbarHelper.showInfo(context, l10n.chatTextCopied);
           case ChatMessageAction.copyLink:
-            final slug = _controller.channel.value?.slug;
-            final base = site.endsWith('/') ? site.substring(0, site.length - 1) : site;
-            final thread = widget.threadId == null ? '' : '/t/${widget.threadId}';
-            await Clipboard.setData(ClipboardData(
-                text: '$base/chat/c/${slug == null || slug.isEmpty ? '-' : slug}/${widget.channelId}$thread/${m.id}'));
+            await Clipboard.setData(ClipboardData(text: _messageUrl(m)));
             if (mounted) SnackbarHelper.showInfo(context, l10n.linkCopied);
           case ChatMessageAction.edit:
             setState(() {
@@ -770,17 +818,7 @@ class _ChatChannelViewState extends State<ChatChannelView> {
               SnackbarHelper.showError(context, r.resultText ?? l10n.chatNotAvailable);
             }
           case ChatMessageAction.flag:
-            if (discourse == null) return;
-            await showDiscourseReportDialog(
-              context,
-              postId: '${m.id}',
-              authorUsername: m.authorUsername,
-              onlyTypes: (extras?.availableFlags ?? const <String>[]).toSet(),
-              submit: (type, message) async {
-                final r = await discourse.flagChatMessageAsync(widget.channelId, m.id, type.id, message: message);
-                return (result: r.result, resultText: r.resultText);
-              },
-            );
+            await flagIt();
           case ChatMessageAction.delete:
             final ok = await _confirmDelete();
             if (ok) await _controller.deleteMessage(m.id);
